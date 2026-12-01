@@ -4,7 +4,7 @@ Add bookmarks to your Xournal++ journals and navigate them in a clickable, colla
 
 ## Installation
 
-1. Download `Bookmarks.zip` from the [latest release](https://github.com/amanfucci/xournalpp-bookmarks/releases/latest).
+1. Download **Source code (zip)** from the [latest release](https://github.com/amanfucci/xournalpp-bookmarks/releases/latest).
 2. Extract the `Bookmarks` folder into your [Xournal++ plugins folder](https://xournalpp.github.io/guide/file-locations/).
 3. Enable **Bookmarks** in the plugin manager and restart Xournal++.
 
