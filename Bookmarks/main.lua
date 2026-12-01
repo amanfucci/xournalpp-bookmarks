@@ -1,331 +1,278 @@
+local Index = require("bookmark_index")
+local Sidebar = require("sidebar")
 
-utf8_to_html = require("utf8_to_html")
+local index = Index.new()
+local lgi, Gtk, sidebar, refreshTimer
+local windows = package.config:sub(1, 1) == "\\"
 
-DEFAULT_EXPORT_PATH = "/tmp/temp"
+local function loadGtk()
+  if Gtk then return true end
+  local ok, library, gtk = pcall(function()
+    local library = require("lgi")
+    return library, library.require("Gtk", "3.0")
+  end)
+  if ok then lgi, Gtk = library, gtk end
+  return ok
+end
 
--- Register Toolbar
+local function refresh()
+  local structure = app.getDocumentStructure()
+  index:update(structure)
+  if sidebar then sidebar:render(index) end
+  return structure
+end
+
+local function jump(page)
+  app.setCurrentPage(page)
+  app.scrollToPage(page)
+end
+
+local function addLayer(structure, page, title, parents)
+  local layer = structure.pages[page].currentLayer
+  app.setCurrentPage(page)
+  app.layerAction("ACTION_NEW_LAYER")
+  app.setCurrentLayerName(Index.layerName(title, parents))
+  app.setLayerVisibility(false)
+  app.setCurrentLayer(layer)
+end
+
+local function deleteLayer(structure, entry)
+  local page = structure.pages[entry.page]
+  local selected = page.currentLayer
+  app.setCurrentPage(entry.page)
+  app.setCurrentLayer(entry.layer)
+  app.layerAction("ACTION_DELETE_LAYER")
+  if selected > entry.layer then selected = selected - 1 end
+  app.setCurrentLayer(math.min(selected, #page.layers - 1))
+end
+
+local function message(text)
+  app.msgbox(text, {"OK"})
+end
+
+local function bookmarkDialog(title, defaultPage, pageCount, entry, choosePage)
+  local props = {title = title, modal = true, resizable = false}
+  if sidebar then props.transient_for = sidebar.window end
+  local dialog = Gtk.Dialog(props)
+  dialog:add_button("Cancel", Gtk.ResponseType.CANCEL)
+  dialog:add_button("Save", Gtk.ResponseType.OK)
+  dialog:set_default_response(Gtk.ResponseType.OK)
+
+  local grid = Gtk.Grid {margin = 12, row_spacing = 8, column_spacing = 12}
+  local function addField(label, widget, row)
+    grid:attach(Gtk.Label {label = label, xalign = 0}, 0, row, 1, 1)
+    grid:attach(widget, 1, row, 1, 1)
+  end
+  local page = Gtk.SpinButton.new_with_range(1, math.max(1, pageCount), 1)
+  page:set_value(defaultPage)
+  local name = Gtk.Entry {text = entry and entry.title or "", activates_default = true, width_chars = 32}
+  local section = Gtk.Entry {
+    text = entry and table.concat(entry.parents, " / ") or "",
+    placeholder_text = "e.g. Chapter / Section", activates_default = true,
+  }
+  if choosePage then addField("Page", page, 0) end
+  addField("Name", name, 1)
+  addField("Parent path", section, 2)
+  local errorLabel = Gtk.Label {label = "Enter up to 31 nonempty sections separated by /.", xalign = 0}
+  errorLabel:get_style_context():add_class("error")
+  grid:attach(errorLabel, 0, 3, 2, 1)
+  dialog:get_content_area():add(grid)
+  grid:show_all()
+  errorLabel:hide()
+  name:grab_focus()
+
+  while dialog:run() == Gtk.ResponseType.OK do
+    local parents = Index.parseSection(section:get_text())
+    if parents then
+      local newPage, newName = page:get_value_as_int(), name:get_text()
+      dialog:destroy()
+      return newPage, newName, parents
+    end
+    errorLabel:show()
+    section:grab_focus()
+  end
+  dialog:destroy()
+end
+
+local function addBookmark(choosePage)
+  local structure = app.getDocumentStructure()
+  local page = structure.currentPage
+  if not structure.pages[page] then return end
+  local target, title, parents = bookmarkDialog("New bookmark", page, #structure.pages, nil, choosePage)
+  if target then
+    addLayer(structure, target, title, parents)
+    refresh()
+  end
+end
+
+local function currentSelection()
+  local selected = sidebar:selected()
+  local revision = index.revision
+  local structure = refresh()
+  if index.revision == revision and selected then return structure, selected.entry end
+end
+
+local actions = {
+  add = function() addBookmark(true) end,
+  jump = function(node)
+    local revision = index.revision
+    refresh()
+    if node and revision == index.revision then jump(node.page) end
+  end,
+  edit = function()
+    local structure, entry = currentSelection()
+    if not entry then return end
+    local page, title, parents = bookmarkDialog("Edit bookmark", entry.page, #structure.pages, entry, true)
+    if not page then return end
+    if entry.page == page then
+      app.setCurrentPage(page)
+      app.setCurrentLayer(entry.layer)
+      app.setCurrentLayerName(Index.layerName(title, parents))
+      app.setCurrentLayer(structure.pages[page].currentLayer)
+    else
+      -- Create the destination first so the original survives if creation fails.
+      addLayer(structure, page, title, parents)
+      deleteLayer(structure, entry)
+      jump(page)
+    end
+    refresh()
+  end,
+  delete = function()
+    local structure, entry = currentSelection()
+    if not entry then return end
+    deleteLayer(structure, entry)
+    refresh()
+  end,
+  closed = function()
+    sidebar = nil
+    if refreshTimer then
+      lgi.GLib.source_remove(refreshTimer)
+      refreshTimer = nil
+    end
+  end,
+}
+
+local function openSidebar(allowWindow)
+  if sidebar or not loadGtk() then return sidebar end
+  sidebar = Sidebar.new(lgi, Gtk, actions, allowWindow)
+  if sidebar then
+    refresh()
+    -- The host exposes a snapshot but no document/layer change notifications to Lua.
+    refreshTimer = lgi.GLib.timeout_add(lgi.GLib.PRIORITY_DEFAULT, 2000, function()
+      if sidebar.body:get_mapped() and (sidebar.floating or sidebar.window.is_active) then refresh() end
+      return true
+    end)
+  end
+  return sidebar
+end
+
 function initUi()
-
   app.registerUi({menu="Previous Bookmark", toolbarId="CUSTOM_PREVIOUS_BOOKMARK", callback="search_bookmark", mode=-1, iconName="go-previous"})
   app.registerUi({menu="New Bookmark", toolbarId="CUSTOM_NEW_BOOKMARK", callback="dialog_new_bookmark", iconName="bookmark-new-symbolic"})
   app.registerUi({menu="New Bookmark (No dialog)", toolbarId="CUSTOM_NEW_BOOKMARK_NO_DIALOG", callback="new_bookmark", iconName="bookmark-new-symbolic"})
   app.registerUi({menu="Next Bookmark", toolbarId="CUSTOM_NEXT_BOOKMARK", callback="search_bookmark", mode=1, iconName="go-next"})
-  app.registerUi({menu="View Bookmarks", toolbarId="CUSTOM_VIEW_BOOKMARKS", callback = "view_bookmarks", iconName="user-bookmarks-symbolic"})
+  app.registerUi({menu="View Bookmarks", toolbarId="CUSTOM_VIEW_BOOKMARKS", callback="view_bookmarks", iconName="user-bookmarks-symbolic"})
   app.registerUi({menu="Export to PDF with Bookmarks", toolbarId="CUSTOM_EXPORT_WITH_BOOKMARKS", callback="export", iconName="xopp-document-export-pdf"})
 
-  sep = package.config:sub(1,1)
-  sourcePath = debug.getinfo(1).source:match("@?(.*" .. sep .. ")")
-  if sep == "\\" then
-    DEFAULT_EXPORT_PATH = "%TEMP%\\temp"
+  if loadGtk() then
+    lgi.GLib.idle_add(lgi.GLib.PRIORITY_DEFAULT_IDLE, function()
+      openSidebar(false)
+      return false
+    end)
   end
 end
 
 function new_bookmark(name)
-
   local structure = app.getDocumentStructure()
-
-  local currentPage = structure.currentPage
-  local currentLayerID = structure.pages[currentPage].currentLayer
-
-  app.layerAction("ACTION_NEW_LAYER")
-  if type(name) == "string" then
-    app.setCurrentLayerName("Bookmark::" .. name)
-  else
-    app.setCurrentLayerName("Bookmark::")
-  end
-  app.setLayerVisibility(false)
-  app.setCurrentLayer(currentLayerID)
-end
-
-function delete_layer(page, layerID)
-  local structure = app.getDocumentStructure()
-
-  app.setCurrentPage(page)
-  local currentLayerID = structure.pages[page].currentLayer
-  app.setCurrentLayer(layerID)
-  app.layerAction("ACTION_DELETE_LAYER")
-  if currentLayerID > layerID then
-    app.setCurrentLayer(currentLayerID - 1)
-  else
-    app.setCurrentLayer(currentLayerID)
-  end
-end
-
--- mode = -1 for searching backwards, or 1 for searching forwards
-function search_bookmark(mode)
-
-  local structure = app.getDocumentStructure()
-  local currentPage = structure.currentPage
-  local numPages = #structure.pages
-  local page = currentPage
-  local nextBookmark
-
-  repeat
-    page = page + mode
-    if page == numPages + 1 then page = 1 end
-    if page == 0 then page = numPages end
-    for u,v in pairs(structure.pages[page].layers) do
-      if v.name:sub(1,10) == "Bookmark::" then
-        nextBookmark = page
-        break
-      end
-    end
-    if nextBookmark ~= nil then break end
-  until page == currentPage
-
-  if nextBookmark == nil then
-    app.msgbox("No bookmark found.", {[1] = "Ok"})
-    return
-  end
-
-  app.setCurrentPage(nextBookmark)
-  app.scrollToPage(nextBookmark)
-
+  if not structure.pages[structure.currentPage] then return end
+  addLayer(structure, structure.currentPage, type(name) == "string" and name or "")
+  if sidebar then refresh() end
 end
 
 function dialog_new_bookmark()
-  local hasLgi, lgi = pcall(require, "lgi")
-  if not hasLgi then
-    new_bookmark()
-    return
-  end
+  if loadGtk() then addBookmark(false) else new_bookmark() end
+end
 
-  local Gtk = lgi.require("Gtk", "3.0")
-  local Gdk = lgi.Gdk
-  local assert = lgi.assert
-  local builder = Gtk.Builder()
-  assert(builder:add_from_file(sourcePath .. "dlgNew.glade"))
-  local ui = builder.objects
-  local dialog = ui.dlgNew
-  local title = "New bookmark"
-  local defaultName=""
-
-  dialog:set_title(title)
-  ui.entryName:set_text(defaultName)
-
-  local function ok()
-    local name = ui.entryName:get_text()
-    new_bookmark(name)
-    dialog:destroy()
-  end
-
-  function ui.btnNewOk.on_clicked()
-    ok()
-  end
-
-  function ui.entryName.on_activate()
-    ok()
-  end
-
-  function ui.btnNewCancel.on_clicked()
-    dialog:destroy()
-  end
-
-  dialog:show_all()
+function search_bookmark(direction)
+  local structure = refresh()
+  local page = index:adjacentPage(structure.currentPage, direction)
+  if page then jump(page) else message("No bookmark found.") end
 end
 
 function view_bookmarks()
-
-  local hasLgi, lgi = pcall(require, "lgi")
-  if not hasLgi then
-    app.msgbox("You need to have the Lua lgi-module installed and included in your Lua package path in order view bookmarks\n", {[1]="OK"})
+  if not loadGtk() then
+    message("The Bookmarks sidebar requires lua-lgi and GTK 3.")
     return
   end
+  if sidebar then refresh() end
+  openSidebar(true):focus()
+end
 
-
-  local Gtk = lgi.require("Gtk", "3.0")
-  local Gdk = lgi.Gdk
-  local assert = lgi.assert
-  local builder = Gtk.Builder()
-  assert(builder:add_from_file(sourcePath .. "dlgBookmarks.glade"))
-  local ui = builder.objects
-  local dialog = ui.dlgBookmarks
-
-  local column = {
-    PAGE = 1,
-    DISPLAY_NAME = 2,
-    NAME = 3,
-    LAYER_ID = 4,
-  }
-
-  local store = Gtk.ListStore.new {
-    [column.PAGE] = lgi.GObject.Type.UINT,
-    [column.DISPLAY_NAME] = lgi.GObject.Type.STRING,
-    [column.NAME] = lgi.GObject.Type.STRING,
-    [column.LAYER_ID] = lgi.GObject.Type.UINT,
-  }
-
-  -- they're going to be set immediately after
-  local structure
-  local numPages
-
-  local function updateTable()
-    structure = app.getDocumentStructure()
-    numPages = #structure.pages
-    store:clear()
-    for page=1, numPages do
-      for u,v in pairs(structure.pages[page].layers) do
-        if v.name:sub(1,10) == "Bookmark::" then
-          if v.name:sub(11) == "" then
-            store:append({page, "(No name)", "", u})
-          else
-            store:append({page, v.name:sub(11), v.name:sub(11), u})
-          end
-        end
-      end
-    end
+local function quote(path)
+  if windows then
+    if path:find('[%%"!\r\n]') then return nil end
+    return '"' .. path .. '"'
   end
+  return "'" .. path:gsub("'", "'\\''") .. "'"
+end
 
-  updateTable()
-
-  local treeView = Gtk.TreeView {
-    model = store,
-    Gtk.TreeViewColumn {
-      title = "Page",
-      sizing = "FIXED",
-      fixed_width = 70,
-      {
-        Gtk.CellRendererText {},
-        {text = column.PAGE},
-      },
-    },
-    Gtk.TreeViewColumn {
-      title = "Name",
-      {
-        Gtk.CellRendererText { id = "nameColumn"},
-        {text = column.DISPLAY_NAME},
-      },
-    },
-  }
-
-  ui.scrolledWindow:add(treeView)
-
-  function ui.btnNew.on_clicked()
-    local newPage, newName = edit_bookmark("New Bookmark", 1, "")
-    if newPage == nil then return end
-    app.setCurrentPage(newPage)
-    new_bookmark(newName)
-    updateTable()
+local function writeOutline(file, nodes, level)
+  for _, node in ipairs(nodes) do
+    local title = node.title:gsub("[\r\n]+", " ")
+    assert(file:write("BookmarkBegin\n", "BookmarkTitle: ", title, "\n",
+      "BookmarkLevel: ", level, "\n", "BookmarkPageNumber: ", node.page, "\n"))
+    writeOutline(file, node.children, level + 1)
   end
-
-  function ui.btnEdit.on_clicked()
-    local model, data = treeView:get_selection():get_selected()
-    if data == nil then return end
-    local oldPage, oldName, oldLayerID = model[data][column.PAGE], model[data][column.NAME], model[data][column.LAYER_ID]
-    local newPage, newName = edit_bookmark("Edit Bookmark", oldPage, oldName)
-
-    if newPage == nil then return end
-    if oldPage == newPage then
-      app.setCurrentPage(oldPage)
-      local currentLayerID = structure.pages[oldPage].currentLayer
-      app.setCurrentLayer(oldLayerID)
-      app.setCurrentLayerName("Bookmark::" .. newName)
-      app.setCurrentLayer(currentLayerID)
-    else
-      delete_layer(oldPage, oldLayerID)
-      app.setCurrentPage(newPage)
-      new_bookmark(newName)
-    end
-    updateTable()
-  end
-
-  function ui.btnDelete.on_clicked()
-    local model, data = treeView:get_selection():get_selected()
-    if data == nil then return end
-    local page, layerID = model[data][column.PAGE], model[data][column.LAYER_ID]
-    delete_layer(page, layerID)
-    updateTable()
-  end
-
-  function ui.btnJumpTo.on_clicked()
-    local model, data = treeView:get_selection():get_selected()
-    if data == nil then return end
-    local page = model[data][column.PAGE]
-    app.setCurrentPage(page)
-    app.scrollToPage(page)
-  end
-
-  function ui.btnDone.on_clicked()
-    dialog:destroy()
-  end
-
-  function edit_bookmark(title, defaultPage, defaultName)
-    local builder = Gtk.Builder()
-    assert(builder:add_from_file(sourcePath .. "dlgEdit.glade"))
-    local ui = builder.objects
-    local dialog = ui.dlgEdit
-
-    returnData = {}
-
-    dialog:set_title(title)
-    ui.spbtPageNumber:set_range(1,numPages)
-    ui.spbtPageNumber:set_increments(1,10)
-    ui.spbtPageNumber:set_value(defaultPage)
-    ui.entryName:set_text(defaultName)
-
-    function ui.btnEditOk.on_clicked()
-      returnData[1] = math.floor(ui.spbtPageNumber:get_value() + 0.1)
-      returnData[2] = ui.entryName:get_text()
-      dialog:destroy()
-    end
-
-    function ui.btnEditCancel.on_clicked()
-      dialog:destroy()
-    end
-
-    dialog:run()
-    dialog:destroy()
-    return table.unpack(returnData)
-  end
-
-  dialog:show_all()
 end
 
 function export()
-
-  if not os.execute("pdftk") then
-    app.msgbox("pdftk is missing.", {[1] = "OK"})
+  if not os.execute("pdftk --version") then
+    message("pdftk is required to export bookmarks.")
     return
   end
   local structure = app.getDocumentStructure()
-
-  local defaultName = DEFAULT_EXPORT_PATH
-  local xopp_name = structure.xoppFilename
-  if xopp_name ~= nil and xopp_name ~= "" then
-    defaultName = xopp_name:match("(.+)%..+$")
+  local name = (structure.xoppFilename or ""):match("[^/\\]+$") or "Untitled"
+  local defaultName = name:match("(.+)%.[^.]+$") or name
+  local path = app.saveAs(defaultName .. "_export.pdf")
+  if not path or path == "" then return end
+  -- Gtk may return a directory plus a filename; pass paths as single shell arguments.
+  local quotedPath = quote(path)
+  if not quotedPath then
+    message("Choose a PDF filename and directory without %, !, or double quotes.")
+    return
   end
-  defaultName = defaultName .. "_export.pdf"
-  local path = app.saveAs(defaultName)
-  if path == nil then return end
 
+  refresh()
   local tempData = os.tmpname()
-  if sep == "\\" then tempData = tempData:sub(2) end --on windows, the first character breaks tmpname for some reason
-  local tempPdf = tempData .. "_1337__.pdf" -- if this breaks something, it'd be very impressive
-
-  app.export({outputFile = tempPdf})
-
-  os.execute("pdftk \"" .. tempPdf .. "\" dump_data output \"" .. tempData .. "\"")
-
-  local file = io.open(tempData,"a+")
-  local bookmarkTable = {}
-  local numPages = #structure.pages
-  for page=1, numPages do
-    for u,v in pairs(structure.pages[page].layers) do
-      if v.name:sub(1,10) == "Bookmark::" then
-        table.insert(bookmarkTable,{page = page, name = utf8_to_html(v.name:sub(11))})
-      end
-    end
+  if windows then
+    local tempDir = os.getenv("TEMP") or os.getenv("TMP") or "."
+    tempData = tempDir .. "\\" .. tempData:match("[^\\/]+$")
   end
-  for u, bookmark in pairs(bookmarkTable) do
-    file:write("BookmarkBegin\n")
-    file:write("BookmarkTitle: " .. bookmark.name .. "\n")
-    file:write("BookmarkLevel: 1\n")
-    file:write("BookmarkPageNumber: " .. bookmark.page .. "\n")
+  local tempPdf = tempData .. ".pdf"
+  local quotedData, quotedPdf = quote(tempData), quote(tempPdf)
+  if not quotedData or not quotedPdf then
+    os.remove(tempData)
+    message("pdftk cannot use the current temporary directory path.")
+    return
   end
-  file:close()
 
-  os.execute("pdftk \"" .. tempPdf .. "\" update_info \"" .. tempData .. "\" output \"" .. path .."\"")
-
+  local metadata
+  local ok, err = pcall(function()
+    app.export({outputFile = tempPdf})
+    assert(os.execute("pdftk " .. quotedPdf .. " dump_data_utf8 output " .. quotedData), "Could not read the exported PDF.")
+    metadata = assert(io.open(tempData, "a"))
+    assert(metadata:write("\n"))
+    writeOutline(metadata, index:outline(), 1)
+    assert(metadata:close())
+    metadata = nil
+    assert(os.execute("pdftk " .. quotedPdf .. " update_info_utf8 " .. quotedData .. " output " .. quotedPath),
+      "Could not write the bookmarked PDF.")
+  end)
+  if metadata then metadata:close() end
   os.remove(tempData)
   os.remove(tempPdf)
+  if not ok then
+    print(err)
+    message("Export with bookmarks failed. Check that the destination is writable and pdftk is installed.")
+  end
 end

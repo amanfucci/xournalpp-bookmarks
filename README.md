@@ -1,30 +1,32 @@
-# xournalpp-bookmarks
-A plugin for Xournal++ that allows bookmarks.
+# Xournal++ Bookmarks
 
-It does so by creating invisible layers that act as bookmarks. It comes with toolbar icons, and it can also export to pdf with the bookmarks included.
+Add bookmarks to your Xournal++ journals and navigate them in a clickable, collapsible outline. Bookmark names and parent paths are stored in the journal’s layers, so bookmarks follow their pages when pages are reordered.
 
-This plugin should work at least on version 1.2.3.
+## Installation
 
-Please beware in case I've missed some bug, and try to keep backups in case some appear.
+1. Download `Bookmarks.zip` from the [latest release](https://github.com/amanfucci/xournalpp-bookmarks/releases/latest).
+2. Extract the `Bookmarks` folder into your [Xournal++ plugins folder](https://xournalpp.github.io/guide/file-locations/).
+3. Enable **Bookmarks** in the plugin manager and restart Xournal++.
 
-# Instalation
-Copy the folder Bookmarks into the plugin folder of Xournalpp.
+The sidebar and bookmark editor require GTK 3 and `lua-lgi` built for the Lua version used by Xournal++. The dock was tested on Xournal++ 1.2.6 and 1.3.8 on Linux. On GTK 3 builds with a different window layout, **View Bookmarks** opens the same outline in a separate window. The no-dialog toolbar action and Previous/Next commands are available without `lua-lgi`.
 
-In order to export to pdf with bookmarks, [pdftk](https://www.pdflabs.com/tools/pdftk-server/) is required. On some Linux distributions, it seems to be available as `pdftk-java`.
+PDF export requires [PDFtk](https://www.pdflabs.com/tools/pdftk-server/) on your `PATH`. Some Linux distributions package it as `pdftk-java`.
 
-In order to use the GUI to manage bookmarks, lua-lgi is required. On Windows one can follow [these instructions](https://github.com/xournalpp/xournalpp/discussions/4522#discussioncomment-8789465) (see below).
+## Using the sidebar
 
-# lgi on Windows
-I had some trouble following the above instructions. Here's my fix:
+- Click a row to jump to its page. Use the arrow beside a section to expand or collapse its children.
+- Click **Add**, give the bookmark a name, and choose a page. Leave **Parent path** blank for a top-level bookmark. For a nested bookmark, enter a path such as `Chapter 1 / Methods`. Slashes in **Name** are treated as part of the title.
+- If a path component matches a bookmark in that section, the bookmark acts as the parent. Otherwise, the plugin creates a section that jumps to its first descendant's page.
+- Use **Edit** to change one bookmark's title, parent path, or page. Its descendants keep their parent paths. Deleting a parent bookmark leaves the section in place while it still has descendants.
+- Use **Export to PDF with Bookmarks** to include the outline and its page destinations in the PDF.
 
-- After installing the mingw packages, one should quit the MSYS2 terminal and use the MSYS2 MINGW64 instead.
-- `mingw-w64-x86_64-gobject-introspection` installs the dependency `mingw-w64-x86_64-gobject-introspection-runtime`, which in its version 1.80.1 breaks something called `g_once_init_enter_pointer` in `libgirepository-1.0-1.dll`, whatever that is. If this is a problem, a dirty way to fix this, is to install everything following the steps as before, and then search in the [MSYS2 repo](https://repo.msys2.org/mingw/mingw64/) for the previous version of the problematic package, namely,
+Existing flat bookmarks appear at the top level, including titles containing slashes. The sidebar refreshes immediately after plugin edits and checks for external page and layer edits about every two seconds while the document window is active.
 
-      mingw-w64-x86_64-gobject-introspection-runtime-1.78.1-1-any.pkg.tar
+## Tests
 
-  Find the file `\mingw64\bin\libgirepository-1.0-1.dll` inside that archive and replace `C:\msys64\mingw64\bin\libgirepository-1.0-1.dll` with it. (You might want to rename the old one just in case, say `libgirepository-1.0-1.dll.old`).
+From the repository root, run `lua tests/bookmark_index.lua` with Lua 5.3 or later. Run `lua tests/sidebar.lua` with GTK 3, `lua-lgi`, and a display such as Xvfb.
 
-And voilà.
+## Notes
 
-# Notes
-One is not meant to write on layers labeled as bookmark. At least in version 1.2.3 the layer being displayed in the bottom left corner is bugged and can show random layers at times. For instance, after creating a bookmark it can show that the selected layer is the one the plugin created. But worry not: the selected layer is actually the same as before the operation was done.
+- Save the journal after changing bookmarks. Leave bookmark layers empty so they serve only as navigation markers.
+- If an older Windows installation lacks `lua-lgi`, see [the Xournal++ discussion about installing it](https://github.com/xournalpp/xournalpp/discussions/4522#discussioncomment-8789465).
