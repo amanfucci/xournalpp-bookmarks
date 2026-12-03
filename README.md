@@ -25,7 +25,9 @@ OpenAI Codex was used to design and implement the v0.2.0 fork changes, write tes
 | PDF export | The exported PDF includes the outline hierarchy, page destinations, and Unicode titles. |
 | Existing journals | Older flat bookmarks still open as top-level entries, including names with literal slashes. The existing toolbar commands remain available. |
 
-[Release notes and download](https://github.com/amanfucci/xournalpp-bookmarks/releases/tag/v0.2.0)
+[v0.2.0 feature release notes](https://github.com/amanfucci/xournalpp-bookmarks/releases/tag/v0.2.0)
+
+Version 0.2.1 packages the updated installation and usage guide with the same bookmark behavior. [v0.2.1 release](https://github.com/amanfucci/xournalpp-bookmarks/releases/tag/v0.2.1)
 
 ## Installation
 
