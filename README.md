@@ -75,6 +75,10 @@ lua tests/sidebar.lua
 
 The test files cover legacy layer names, nested sections, page ordering, wraparound navigation, row activation, and preservation of collapsed sections. Application smoke tests on Linux also exercised bookmark creation and editing, page insertion and undo, journal reopening, and PDF outline export. [Index tests](tests/bookmark_index.lua) · [Sidebar tests](tests/sidebar.lua)
 
+## Credits
+
+[Alessandro Manfucci (amanfucci)](https://github.com/amanfucci) co-authored the fork’s docked outline and nested bookmarks. Javier Reyes created the original plugin. [Fork implementation](https://github.com/amanfucci/xournalpp-bookmarks/commit/ef1fc5e73e7bc75fed55a8d92c22961eb9822dba)
+
 ## License
 
 This fork carries the upstream license. See [LICENSE](LICENSE).
