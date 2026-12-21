@@ -1,18 +1,20 @@
-# Xournal++ Bookmarks
+# Page Outline for Xournal++
 
 Keep a clickable table of contents beside your Xournal++ journal. Group bookmarks into chapters and sections, jump directly to their pages, and export the same outline to PDF.
 
 ![Xournal++ with a seven-page Field Notes journal and the Bookmarks sidebar. Measurements contains Sample sites, which contains North entrance. Page 6 is selected.](docs/screenshots/bookmarks-sidebar.png)
 
-*The sidebar shows three levels of bookmarks beside the journal. Selecting **North entrance** opens page 6.*
+*In the earlier Bookmarks interface, the sidebar shows three levels of bookmarks beside the journal. Selecting **North entrance** opens page 6.*
 
 ## About this fork
 
 This is a divergent fork of Javier Reyes’s [xournalpp-bookmarks](https://github.com/jereyes4/xournalpp-bookmarks), with its own releases. The original plugin introduced layer-based bookmarks, toolbar navigation, a bookmark manager, and PDF export. This fork keeps that storage model for existing bookmarks and adds a docked outline, nested bookmarks, and indexed navigation. [Original README](https://github.com/jereyes4/xournalpp-bookmarks/blob/main/README.md) · [Fork changes in v0.2.0](https://github.com/amanfucci/xournalpp-bookmarks/commit/ef1fc5e73e7bc75fed55a8d92c22961eb9822dba)
 
+The fork used the name Xournal++ Bookmarks through release v0.2.1. Existing journal outlines and toolbar configurations work with Page Outline.
+
 ### AI disclosure
 
-OpenAI Codex was used to design and implement the v0.2.0 fork changes, write tests, run verification, and draft this README. The screenshots are captures of Xournal++ 1.3.8 running the plugin on Linux with a sample journal created for the documentation.
+OpenAI Codex was used to design and implement the v0.2.0 fork changes, write tests, run verification, and draft this README. The maintainer chose the new name **Page Outline for Xournal++**, and Codex updated the interface labels and documentation. The screenshots show the earlier Bookmarks interface running in Xournal++ 1.3.8 on Linux with a sample journal created for the documentation.
 
 ## What changed in v0.2.0
 
@@ -31,11 +33,11 @@ Version 0.2.1 packages the updated installation and usage guide with the same bo
 
 ## Installation
 
-1. Download **Source code (zip)** from the [latest release](https://github.com/amanfucci/xournalpp-bookmarks/releases/latest).
+1. Download **Source code (zip)** for your preferred version. For a development checkout, use its `Bookmarks` folder directly. [Releases](https://github.com/amanfucci/xournalpp-bookmarks/releases)
 2. Extract the archive and copy its `Bookmarks` folder into your Xournal++ plugins directory. The resulting path should end in `plugins/Bookmarks/plugin.ini`. [Xournal++ plugin locations](https://xournalpp.github.io/guide/plugins/plugins/)
-3. Enable **Bookmarks** in the Xournal++ plugin manager and restart Xournal++.
+3. Enable **Bookmarks** in the Xournal++ plugin manager and restart Xournal++. The manager uses the install folder as the entry name. The updated description identifies the plugin as **Page Outline for Xournal++**.
 
-The sidebar and editor require GTK 3 and `lua-lgi` built for the Lua version used by Xournal++. The dock was tested on Xournal++ 1.2.6 and 1.3.8 on Linux. On other GTK 3 window layouts, open the outline from the plugin menu with **View Bookmarks**. The **New Bookmark (No dialog)**, **Previous Bookmark**, and **Next Bookmark** commands can run without `lua-lgi`. [Installing lua-lgi on older Windows builds](https://github.com/xournalpp/xournalpp/discussions/4522#discussioncomment-8789465)
+The sidebar and editor require GTK 3 and `lua-lgi` built for the Lua version used by Xournal++. The dock was tested on Xournal++ 1.2.6 and 1.3.8 on Linux. On other GTK 3 window layouts, open the outline from the plugin menu with **View Page Outline** (**View Bookmarks** in v0.2.1). The **New Bookmark (No dialog)**, **Previous Bookmark**, and **Next Bookmark** commands can run without `lua-lgi`. [Installing lua-lgi on older Windows builds](https://github.com/xournalpp/xournalpp/discussions/4522#discussioncomment-8789465)
 
 For PDF export, install PDFtk and make sure `pdftk` is available on your `PATH`. Some Linux distributions package it as `pdftk-java`. [PDFtk documentation](https://www.pdflabs.com/docs/pdftk-man-page/)
 

@@ -1,5 +1,6 @@
 local Sidebar = {}
 Sidebar.__index = Sidebar
+local title = "Page Outline"
 
 local function findDock(widget, Gtk)
   if not Gtk.Container:is_type_of(widget) then return end
@@ -37,7 +38,7 @@ function Sidebar.new(lgi, Gtk, actions, allowWindow)
     Gtk.TreeViewColumn {title = "Page", {Gtk.CellRendererText {xalign = 1}, {text = 2}}},
   }
   local body = Gtk.Box {orientation = "VERTICAL", spacing = 6, margin = 6, width_request = 240}
-  body:pack_start(Gtk.Label {label = "Bookmarks", xalign = 0}, false, false, 0)
+  body:pack_start(Gtk.Label {label = title, xalign = 0}, false, false, 0)
   local scroll = Gtk.ScrolledWindow {shadow_type = "IN", hscrollbar_policy = "NEVER"}
   scroll:add(tree)
   body:pack_start(scroll, true, true, 0)
@@ -81,7 +82,7 @@ function Sidebar.new(lgi, Gtk, actions, allowWindow)
     -- GtkBox binds reorder_child with a zero-based position.
     dock:reorder_child(body, position)
   else
-    window = Gtk.Window {title = "Bookmarks", default_height = 480}
+    window = Gtk.Window {title = title, default_height = 480}
     window:add(body)
   end
   self.window = window
